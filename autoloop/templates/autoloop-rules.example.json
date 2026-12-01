@@ -1,0 +1,171 @@
+{
+  "timezone": "Asia/Tokyo",
+  "askFirst": [
+    "删数据",
+    "停服",
+    "花钱",
+    "对外发消息",
+    "改产品方向",
+    "新建或轮换密钥",
+    "修改权限"
+  ],
+  "mobileBridge": {
+    "enabled": true,
+    "project": "/path/to/your-workspace",
+    "threadTitle": "[AutoLoop 管家]",
+    "provider": "antigravity",
+    "model": "gemini-4-neon",
+    "cliPath": "/path/to/t3code/autoloop/cli.ts",
+    "notifyOn": ["ask", "review", "circuit", "failed", "done"]
+  },
+  "agents": {
+    "codex": {
+      "name": "Codex 实现者",
+      "model": {
+        "instanceId": "codex",
+        "model": "gpt-6.2-astra",
+        "options": [
+          { "id": "reasoningEffort", "value": "high" }
+        ]
+      },
+      "runtimeMode": "full-access",
+      "workspace": {
+        "type": "worktree",
+        "baseRef": "HEAD"
+      },
+      "timeout": "1 hour"
+    },
+    "claude": {
+      "name": "Claude 实现者",
+      "model": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5",
+        "options": [
+          { "id": "effort", "value": "high" }
+        ]
+      },
+      "runtimeMode": "full-access",
+      "workspace": {
+        "type": "worktree",
+        "baseRef": "HEAD"
+      },
+      "timeout": "1 hour"
+    },
+    "antigravity": {
+      "name": "Antigravity 实现者",
+      "model": {
+        "instanceId": "antigravity",
+        "model": "gemini-4-neon",
+        "options": [
+          { "id": "thought_level", "value": "high" }
+        ]
+      },
+      "runtimeMode": "auto-accept-edits",
+      "workspace": {
+        "type": "worktree",
+        "baseRef": "HEAD"
+      },
+      "timeout": "45 minutes"
+    },
+    "antigravity-hydrogen": {
+      "name": "Antigravity Hydrogen 实现者",
+      "model": {
+        "instanceId": "antigravity",
+        "model": "gemini-4-hydrogen",
+        "options": [
+          { "id": "thought_level", "value": "high" }
+        ]
+      },
+      "runtimeMode": "full-access",
+      "workspace": {
+        "type": "worktree",
+        "baseRef": "HEAD"
+      },
+      "timeout": "45 minutes"
+    },
+    "antigravity-orchestrator": {
+      "name": "Antigravity Orchestrator (Neon+Hydrogen)",
+      "model": {
+        "instanceId": "antigravity",
+        "model": "gemini-pro-orchestrator-neon"
+      },
+      "runtimeMode": "full-access",
+      "workspace": {
+        "type": "worktree",
+        "baseRef": "HEAD"
+      },
+      "timeout": "1 hour"
+    },
+    "claude-reviewer": {
+      "name": "Claude 独立审查",
+      "model": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5",
+        "options": [
+          { "id": "effort", "value": "high" }
+        ]
+      },
+      "runtimeMode": "full-access",
+      "interactionMode": "plan",
+      "timeout": "30 minutes"
+    },
+    "antigravity-reviewer": {
+      "name": "Antigravity 独立审查",
+      "model": {
+        "instanceId": "antigravity",
+        "model": "gemini-4-neon",
+        "options": [
+          { "id": "thought_level", "value": "high" }
+        ]
+      },
+      "runtimeMode": "full-access",
+      "timeout": "30 minutes"
+    },
+    "codex-reviewer": {
+      "name": "Codex 独立审查",
+      "model": {
+        "instanceId": "codex",
+        "model": "gpt-6.2-astra",
+        "options": [
+          { "id": "reasoningEffort", "value": "high" }
+        ]
+      },
+      "runtimeMode": "full-access",
+      "interactionMode": "plan",
+      "timeout": "30 minutes"
+    }
+  },
+  "rules": {
+    "daily-brief": {
+      "name": "每日巡检与跟进",
+      "project": "/path/to/your-project",
+      "agent": "codex",
+      "prompt": "检查仓库最近的 Git 提交与未解决待办，汇总成简明进展；如果没有需要处理的事项返回 outcome=nothing；如果发现需要本人拍板的风险项，返回 outcome=ask 推送到手机；若需要等待外部构建/任务完成，返回 outcome=later 预约复查。",
+      "maxHops": 6,
+      "askTimeout": "2 days",
+      "resumeThread": true,
+      "allowedHandoffs": ["claude-reviewer", "antigravity-reviewer"],
+      "tags": ["daily", "brief"]
+    },
+    "task-loop": {
+      "name": "跨 AI 任务自动闭环",
+      "project": "/path/to/your-project",
+      "agent": "codex",
+      "prompt": "开工前先阅读仓库根目录 AGENTS.md、progress.md（若存在）与资料文件中引用的计划文档，按可信范围推进实现与自测；完成后如需独立代码审查，返回 outcome=handoff 交接给审查角色并在 memo 写清分支、commit 与测试结果；遇高危操作或需求歧义返回 outcome=ask 推送到手机拍板。",
+      "maxHops": 8,
+      "askTimeout": "7 days",
+      "resumeThread": true,
+      "allowedHandoffs": [
+        "codex",
+        "claude",
+        "antigravity",
+        "antigravity-hydrogen",
+        "antigravity-orchestrator",
+        "claude-reviewer",
+        "antigravity-reviewer",
+        "codex-reviewer"
+      ],
+      "tags": ["cross-ai", "dev"]
+    }
+  }
+}
