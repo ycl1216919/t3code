@@ -16,7 +16,17 @@
     "provider": "antigravity",
     "model": "gemini-4-neon",
     "cliPath": "/path/to/t3code/autoloop/cli.ts",
-    "notifyOn": ["ask", "review", "circuit", "failed", "done"]
+    "notifyOn": ["ask", "review", "circuit", "failed", "done"],
+    "channels": {
+      "dev": {
+        "threadTitle": "[AutoLoop 开发]",
+        "storeKey": "autoloop/mobile-bridge/thread-id"
+      },
+      "ops": {
+        "threadTitle": "[AutoLoop 运营]",
+        "project": "/path/to/your-ops-workspace"
+      }
+    }
   },
   "agents": {
     "codex": {

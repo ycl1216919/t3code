@@ -10,6 +10,31 @@ import type { MobileBridgeConfig, T3RuntimeGlobals } from "./types.ts";
 
 export const MOBILE_BRIDGE_THREAD_KEY = "autoloop/mobile-bridge/thread-id";
 
+export function mobileBridgeStoreKey(channel?: string): string {
+  const clean = channel?.trim();
+  if (!clean || clean === "default") return MOBILE_BRIDGE_THREAD_KEY;
+  return `${MOBILE_BRIDGE_THREAD_KEY}/${clean}`;
+}
+
+export function resolveMobileBridge(
+  bridge: MobileBridgeConfig | undefined,
+  channel?: string,
+): MobileBridgeConfig | undefined {
+  if (!bridge || !bridge.enabled) return bridge;
+  if (!channel) return bridge;
+  const target = bridge.channels?.[channel];
+  if (!target) return bridge;
+  return {
+    ...bridge,
+    project: target.project ?? bridge.project,
+    threadTitle: target.threadTitle,
+    provider: target.provider ?? bridge.provider,
+    model: target.model ?? bridge.model,
+    notifyOn: target.notifyOn ?? bridge.notifyOn,
+    storeKey: target.storeKey ?? mobileBridgeStoreKey(channel),
+  };
+}
+
 export type BridgeEventKind = "ask" | "review" | "circuit" | "failed" | "done";
 
 export interface BridgeNotice {
@@ -180,7 +205,11 @@ export const defaultBridgeTransport: BridgeTransport = {
   },
 };
 
-export function formatMobileBridgeMessage(notice: BridgeNotice, cliPath: string): string {
+export function formatMobileBridgeMessage(
+  notice: BridgeNotice,
+  cliPath: string,
+  channelLabel = "AutoLoop 管家",
+): string {
   const kindLabel: Record<BridgeEventKind, string> = {
     ask: "待你拍板",
     review: "审查僵局待裁决",
@@ -190,7 +219,7 @@ export function formatMobileBridgeMessage(notice: BridgeNotice, cliPath: string)
   };
 
   const lines: string[] = [
-    `【AutoLoop 管家 · ${kindLabel[notice.kind]}】`,
+    `【${channelLabel} · ${kindLabel[notice.kind]}】`,
     `规则：${notice.ruleName}`,
     `标题：${notice.title}`,
     `摘要：${notice.summary}`,
@@ -245,9 +274,12 @@ export function notifyMobileBridge(input: {
   }
 
   const transport = input.transport ?? defaultBridgeTransport;
-  const threadEntry = T3.store.entry<string>(MOBILE_BRIDGE_THREAD_KEY, Schema.String);
+  const storeKey = bridge.storeKey ?? MOBILE_BRIDGE_THREAD_KEY;
+  const threadEntry = T3.store.entry<string>(storeKey, Schema.String);
   const cliPath = bridge.cliPath ?? "autoloop/cli.ts";
-  const message = formatMobileBridgeMessage(input.notice, cliPath);
+  const threadTitle = bridge.threadTitle ?? "[AutoLoop 管家]";
+  const channelLabel = threadTitle.replace(/^\[|\]$/g, "").trim() || "AutoLoop 管家";
+  const message = formatMobileBridgeMessage(input.notice, cliPath, channelLabel);
 
   return T3.step(
     input.stepName,

@@ -2,7 +2,14 @@
 // Every project path, model, worktree strategy, runtimeMode, and handoff target is locked here.
 import { readFileSync } from "node:fs";
 import { DEFAULT_ASK_FIRST, DEFAULT_ASK_TIMEOUT, MAX_HOPS } from "./protocol.ts";
-import type { AgentProfile, AutoLoopConfig, LoopRule, MobileBridgeConfig, RuntimeMode } from "./types.ts";
+import type {
+  AgentProfile,
+  AutoLoopConfig,
+  LoopRule,
+  MobileBridgeChannelConfig,
+  MobileBridgeConfig,
+  RuntimeMode,
+} from "./types.ts";
 
 export class RulesValidationError extends Error {
   readonly issues: ReadonlyArray<string>;
@@ -93,7 +100,7 @@ export function parseAutoLoopConfig(jsonText: string): AutoLoopConfig {
         issues,
         "mobileBridge",
         raw.mobileBridge,
-        new Set(["enabled", "project", "threadTitle", "provider", "model", "cliPath", "notifyOn"]),
+        new Set(["enabled", "project", "threadTitle", "provider", "model", "cliPath", "storeKey", "notifyOn", "channels"]),
       );
       if (typeof raw.mobileBridge.enabled !== "boolean") {
         issues.push("mobileBridge.enabled 必须是布尔值");
@@ -112,6 +119,55 @@ export function parseAutoLoopConfig(jsonText: string): AutoLoopConfig {
           issues.push("mobileBridge.notifyOn 仅允许 ask / review / circuit / failed / done");
         }
       }
+      let channels: Record<string, MobileBridgeChannelConfig> | undefined;
+      if (raw.mobileBridge.channels !== undefined) {
+        if (!isRecord(raw.mobileBridge.channels)) {
+          issues.push("mobileBridge.channels 必须是对象");
+        } else {
+          channels = {};
+          for (const [chKey, chRaw] of Object.entries(raw.mobileBridge.channels)) {
+            const chWhere = `mobileBridge.channels.${chKey}`;
+            if (!ID_PATTERN.test(chKey)) issues.push(`${chWhere} 编号只能用小写字母、数字和 -`);
+            if (!isRecord(chRaw)) {
+              issues.push(`${chWhere} 必须是对象`);
+              continue;
+            }
+            checkUnknownKeys(
+              issues,
+              chWhere,
+              chRaw,
+              new Set(["threadTitle", "project", "provider", "model", "storeKey", "notifyOn"]),
+            );
+            if (!isNonEmptyString(chRaw.threadTitle)) {
+              issues.push(`${chWhere}.threadTitle 不能为空`);
+            }
+            if (chRaw.project !== undefined && (!isNonEmptyString(chRaw.project) || !ABS_FOLDER.test(chRaw.project))) {
+              issues.push(`${chWhere}.project 必须是绝对目录路径`);
+            }
+            if ((chRaw.provider !== undefined) !== (chRaw.model !== undefined)) {
+              issues.push(`${chWhere}.provider 和 ${chWhere}.model 必须成对填写或同时省略`);
+            }
+            if (chRaw.notifyOn !== undefined) {
+              if (
+                !Array.isArray(chRaw.notifyOn) ||
+                !chRaw.notifyOn.every((k) => typeof k === "string" && BRIDGE_KINDS.has(k))
+              ) {
+                issues.push(`${chWhere}.notifyOn 仅允许 ask / review / circuit / failed / done`);
+              }
+            }
+            channels[chKey] = {
+              threadTitle: String(chRaw.threadTitle ?? ""),
+              ...(isNonEmptyString(chRaw.project) ? { project: chRaw.project } : {}),
+              ...(isNonEmptyString(chRaw.provider) ? { provider: chRaw.provider } : {}),
+              ...(isNonEmptyString(chRaw.model) ? { model: chRaw.model } : {}),
+              ...(isNonEmptyString(chRaw.storeKey) ? { storeKey: chRaw.storeKey } : {}),
+              ...(Array.isArray(chRaw.notifyOn)
+                ? { notifyOn: chRaw.notifyOn as MobileBridgeChannelConfig["notifyOn"] }
+                : {}),
+            };
+          }
+        }
+      }
       mobileBridge = {
         enabled: raw.mobileBridge.enabled === true,
         project: String(raw.mobileBridge.project ?? ""),
@@ -119,9 +175,11 @@ export function parseAutoLoopConfig(jsonText: string): AutoLoopConfig {
         ...(isNonEmptyString(raw.mobileBridge.provider) ? { provider: raw.mobileBridge.provider } : {}),
         ...(isNonEmptyString(raw.mobileBridge.model) ? { model: raw.mobileBridge.model } : {}),
         ...(isNonEmptyString(raw.mobileBridge.cliPath) ? { cliPath: raw.mobileBridge.cliPath } : {}),
+        ...(isNonEmptyString(raw.mobileBridge.storeKey) ? { storeKey: raw.mobileBridge.storeKey } : {}),
         ...(Array.isArray(raw.mobileBridge.notifyOn)
           ? { notifyOn: raw.mobileBridge.notifyOn as MobileBridgeConfig["notifyOn"] }
           : {}),
+        ...(channels ? { channels } : {}),
       };
     }
   }
@@ -242,6 +300,7 @@ export function parseAutoLoopConfig(jsonText: string): AutoLoopConfig {
           "askFirst",
           "concurrency",
           "tags",
+          "bridgeChannel",
         ]),
       );
 
@@ -277,6 +336,14 @@ export function parseAutoLoopConfig(jsonText: string): AutoLoopConfig {
         issues.push(`${where}.concurrency 必须是正整数`);
       }
 
+      if (entry.bridgeChannel !== undefined) {
+        if (!isNonEmptyString(entry.bridgeChannel)) {
+          issues.push(`${where}.bridgeChannel 必须是非空字符串`);
+        } else if (!mobileBridge?.channels || !(entry.bridgeChannel in mobileBridge.channels)) {
+          issues.push(`${where}.bridgeChannel 未在 mobileBridge.channels 中登记：${entry.bridgeChannel}`);
+        }
+      }
+
       rules[key] = {
         name: String(entry.name ?? key),
         project: String(entry.project ?? ""),
@@ -290,6 +357,7 @@ export function parseAutoLoopConfig(jsonText: string): AutoLoopConfig {
         askFirst: Array.isArray(ruleAskFirst) ? (ruleAskFirst as string[]) : askFirst,
         ...(typeof entry.concurrency === "number" ? { concurrency: entry.concurrency } : {}),
         ...(Array.isArray(entry.tags) && entry.tags.every(isNonEmptyString) ? { tags: entry.tags as string[] } : {}),
+        ...(isNonEmptyString(entry.bridgeChannel) ? { bridgeChannel: entry.bridgeChannel } : {}),
       };
     }
   }

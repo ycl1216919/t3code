@@ -80,7 +80,14 @@ function runCheck(fileArg?: string) {
     console.log(`- 已登记 Agent（${Object.keys(config.agents).length}）：${Object.keys(config.agents).join("、")}`);
     console.log(`- 已登记规则（${Object.keys(config.rules).length}）：${Object.keys(config.rules).join("、")}`);
     if (config.mobileBridge?.enabled) {
-      console.log(`- iPhone 管家推送桥：已开启（线程：${config.mobileBridge.threadTitle ?? "[AutoLoop 管家]"}）`);
+      const chNames = config.mobileBridge.channels
+        ? Object.entries(config.mobileBridge.channels)
+            .map(([k, v]) => `${k}→${v.threadTitle}`)
+            .join("、")
+        : "";
+      console.log(
+        `- iPhone 管家推送桥：已开启（默认：${config.mobileBridge.threadTitle ?? "[AutoLoop 管家]"}${chNames ? `；分群：${chNames}` : ""}）`,
+      );
     }
   } catch (error) {
     if (error instanceof RulesValidationError) {

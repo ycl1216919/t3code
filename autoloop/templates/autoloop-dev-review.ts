@@ -3,6 +3,7 @@
 // Compatible 100% with App Store official T3 Code iPhone App (Workflows + Needs You + Threads).
 import path from "node:path";
 import { AUTOLOOP_ASK_KINDS } from "./autoloop/loop.ts";
+import { resolveMobileBridge } from "./autoloop/mobile-bridge.ts";
 import { runDevReviewLoop } from "./autoloop/review-loop.ts";
 import { loadAutoLoopConfig } from "./autoloop/rules.ts";
 
@@ -58,7 +59,7 @@ export default workflow(
       maxBlockingRounds: 2,
       askTimeout: rule.askTimeout,
       contextRoot: config.contextDir,
-      mobileBridge: config.mobileBridge,
+      mobileBridge: resolveMobileBridge(config.mobileBridge, rule.bridgeChannel),
     });
   }),
 );

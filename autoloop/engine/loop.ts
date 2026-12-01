@@ -1,7 +1,7 @@
 // Core durable AutoLoop runner on top of T3 Code Workflows.
 // Implements: receipt-driven dynamic looping, 8-hop circuit breaker, instruction-data separation,
 // zero-token suspend (ask / sleep), per-rule pause switch, lane serialization, and cross-AI handoffs.
-import { notifyMobileBridge, type BridgeTransport } from "./mobile-bridge.ts";
+import { notifyMobileBridge, resolveMobileBridge, type BridgeTransport } from "./mobile-bridge.ts";
 import {
   buildReceiptSchema,
   MAX_HOPS,
@@ -133,6 +133,7 @@ export function runAutoLoop(options: RunLoopOptions): unknown {
   const lane = safeSubject ? `${options.ruleKey}:${safeSubject}` : options.ruleKey;
   const contextRoot = options.contextRoot ?? options.config.contextDir ?? defaultContextRoot();
   const receiptSchema = buildReceiptSchema(rt);
+  const ruleBridge = resolveMobileBridge(options.config.mobileBridge, rule.bridgeChannel);
 
   const executeBody = Effect.gen(function* () {
     const titleBase = safeSubject ? `${rule.name} · ${safeSubject}` : rule.name;
@@ -190,7 +191,7 @@ export function runAutoLoop(options: RunLoopOptions): unknown {
         const choices = [{ value: "确认停止", description: "保留现场线程，停止自动循环" }];
         yield* notifyMobileBridge({
           stepName: `notify-circuit-${turnIndex}`,
-          bridge: options.config.mobileBridge,
+          bridge: ruleBridge,
           rt,
           transport: options.bridgeTransport,
           notice: {
@@ -236,7 +237,7 @@ export function runAutoLoop(options: RunLoopOptions): unknown {
         const errMsg = `规则「${rule.name}」引用了未登记的 Agent：${currentAgentKey}`;
         yield* notifyMobileBridge({
           stepName: `notify-missing-agent-${turnIndex}`,
-          bridge: options.config.mobileBridge,
+          bridge: ruleBridge,
           rt,
           transport: options.bridgeTransport,
           notice: {
@@ -304,7 +305,7 @@ export function runAutoLoop(options: RunLoopOptions): unknown {
         const errMsg = `写入第 ${nextHop} 跳资料文件失败：${prepared.error}`;
         yield* notifyMobileBridge({
           stepName: `notify-prepare-failed-${turnIndex}`,
-          bridge: options.config.mobileBridge,
+          bridge: ruleBridge,
           rt,
           transport: options.bridgeTransport,
           notice: {
@@ -376,7 +377,7 @@ export function runAutoLoop(options: RunLoopOptions): unknown {
         ];
         yield* notifyMobileBridge({
           stepName: `notify-failed-${turnIndex}`,
-          bridge: options.config.mobileBridge,
+          bridge: ruleBridge,
           rt,
           transport: options.bridgeTransport,
           notice: {
@@ -407,7 +408,7 @@ export function runAutoLoop(options: RunLoopOptions): unknown {
           const timeoutMsg = `第 ${hop} 跳失败且等待拍板超时：${agentOutcome.reason}`;
           yield* notifyMobileBridge({
             stepName: `notify-failed-timeout-${turnIndex}`,
-            bridge: options.config.mobileBridge,
+            bridge: ruleBridge,
             rt,
             transport: options.bridgeTransport,
             notice: {
@@ -465,7 +466,7 @@ export function runAutoLoop(options: RunLoopOptions): unknown {
         const rejectChoices = [{ value: "确认停止", description: "拒绝执行该回执并终止循环" }];
         yield* notifyMobileBridge({
           stepName: `notify-rejected-${turnIndex}`,
-          bridge: options.config.mobileBridge,
+          bridge: ruleBridge,
           rt,
           transport: options.bridgeTransport,
           notice: {
@@ -518,7 +519,7 @@ export function runAutoLoop(options: RunLoopOptions): unknown {
         if (receipt.outcome === "done") {
           yield* notifyMobileBridge({
             stepName: `notify-done-${turnIndex}`,
-            bridge: options.config.mobileBridge,
+            bridge: ruleBridge,
             rt,
             transport: options.bridgeTransport,
             notice: {
@@ -553,7 +554,7 @@ export function runAutoLoop(options: RunLoopOptions): unknown {
         const askChoices = buildAskChoices(askReq);
         yield* notifyMobileBridge({
           stepName: `notify-ask-${turnIndex}`,
-          bridge: options.config.mobileBridge,
+          bridge: ruleBridge,
           rt,
           transport: options.bridgeTransport,
           notice: {
@@ -589,7 +590,7 @@ export function runAutoLoop(options: RunLoopOptions): unknown {
           const timeoutMsg = `等待本人拍板超时或已撤回：${askReq.title}`;
           yield* notifyMobileBridge({
             stepName: `notify-ask-timeout-${turnIndex}`,
-            bridge: options.config.mobileBridge,
+            bridge: ruleBridge,
             rt,
             transport: options.bridgeTransport,
             notice: {
@@ -655,7 +656,7 @@ export function runAutoLoop(options: RunLoopOptions): unknown {
           const errMsg = `第 ${hop} 跳预约等待参数无效：${sleepPlan.error}`;
           yield* notifyMobileBridge({
             stepName: `notify-later-failed-${turnIndex}`,
-            bridge: options.config.mobileBridge,
+            bridge: ruleBridge,
             rt,
             transport: options.bridgeTransport,
             notice: {

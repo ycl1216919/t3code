@@ -42,6 +42,16 @@ export interface LoopRule {
   readonly askFirst: ReadonlyArray<string>;
   readonly concurrency?: number;
   readonly tags?: ReadonlyArray<string>;
+  readonly bridgeChannel?: string;
+}
+
+export interface MobileBridgeChannelConfig {
+  readonly threadTitle: string;
+  readonly project?: string;
+  readonly provider?: string;
+  readonly model?: string;
+  readonly storeKey?: string;
+  readonly notifyOn?: ReadonlyArray<"ask" | "review" | "circuit" | "failed" | "done">;
 }
 
 export interface MobileBridgeConfig {
@@ -51,7 +61,9 @@ export interface MobileBridgeConfig {
   readonly provider?: string;
   readonly model?: string;
   readonly cliPath?: string;
+  readonly storeKey?: string;
   readonly notifyOn?: ReadonlyArray<"ask" | "review" | "circuit" | "failed" | "done">;
+  readonly channels?: Readonly<Record<string, MobileBridgeChannelConfig>>;
 }
 
 export interface AutoLoopConfig {

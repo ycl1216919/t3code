@@ -196,3 +196,61 @@ test("formatMobileBridgeMessage embeds wake command for ask notices and omits it
   );
   assert.ok(!doneMsg.includes("answer --run"));
 });
+
+test("multi-channel mobileBridge routes rules to isolated concierge threads and store keys", async () => {
+  const started: Array<{ project: string; title: string; message: string }> = [];
+  const transport: BridgeTransport = {
+    async startThread(input) {
+      started.push({ project: input.project, title: input.title, message: input.message });
+      return { ok: true, threadId: `thread-${started.length}` };
+    },
+    async sendThread() {
+      return { ok: true };
+    },
+  };
+
+  const multiConfig: AutoLoopConfig = {
+    ...bridgeConfig,
+    mobileBridge: {
+      ...bridgeConfig.mobileBridge!,
+      threadTitle: "[AutoLoop 开发]",
+      channels: {
+        dev: { threadTitle: "[AutoLoop 开发]", storeKey: MOBILE_BRIDGE_THREAD_KEY },
+        sns: { threadTitle: "[AutoLoop SNS]", project: "/workspace/shop" },
+      },
+    },
+    rules: {
+      ...bridgeConfig.rules,
+      sns: {
+        ...bridgeConfig.rules.r1!,
+        name: "SNS 宣传闭环",
+        project: "/workspace/shop",
+        bridgeChannel: "sns",
+      },
+    },
+  };
+
+  const h = createWorkflowHarness({
+    agentHandler: () => ({ outcome: "done", value: { outcome: "done", summary: "SNS 草案已完成" } }),
+    initialStore: { [MOBILE_BRIDGE_THREAD_KEY]: "existing-dev-thread" },
+  });
+
+  const outcome = await h.run<LoopRunOutcome>(
+    runAutoLoop({
+      config: multiConfig,
+      ruleKey: "sns",
+      runId: "run-sns-1",
+      event: { id: "e-sns", source: "owner", type: "sns.manual" },
+      runtime: h.runtime,
+      bridgeTransport: transport,
+    }),
+  );
+
+  assert.equal(outcome.status, "done");
+  assert.equal(started.length, 1);
+  assert.equal(started[0]!.project, "/workspace/shop");
+  assert.equal(started[0]!.title, "[AutoLoop SNS]");
+  assert.match(started[0]!.message, /【AutoLoop SNS · 任务已完成】/);
+  assert.equal(h.storeMap.get(MOBILE_BRIDGE_THREAD_KEY), "existing-dev-thread", "dev concierge must stay untouched");
+  assert.equal(h.storeMap.get(`${MOBILE_BRIDGE_THREAD_KEY}/sns`), "thread-1");
+});
